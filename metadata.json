@@ -1,0 +1,6 @@
+{
+  "name": "يومي – YWMI",
+  "description": "تطبيق إسلامي شامل مجاني وبدون إعلانات للقرآن الكريم والأذكار والمسبحة ومواقيت الصلاة والأدعية والتقويم الهجري",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

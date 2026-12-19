@@ -1,0 +1,125 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface YwmiDao {
+
+    // Bookmarks
+    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
+    fun getAllBookmarks(): Flow<List<BookmarkEntity>>
+
+    @Query("SELECT * FROM bookmarks ORDER BY createdAt DESC")
+    suspend fun getAllBookmarksOnce(): List<BookmarkEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertBookmark(bookmark: BookmarkEntity)
+
+    @Query("DELETE FROM bookmarks WHERE key = :key")
+    suspend fun deleteBookmarkByKey(key: String)
+
+    @Query("DELETE FROM bookmarks")
+    suspend fun clearBookmarks()
+
+    // Tasbih Records
+    @Query("SELECT * FROM tasbih_records ORDER BY timestamp DESC LIMIT 100")
+    fun getTasbihRecords(): Flow<List<TasbihRecordEntity>>
+
+    @Query("SELECT * FROM tasbih_records ORDER BY timestamp DESC")
+    suspend fun getAllTasbihRecordsOnce(): List<TasbihRecordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasbihRecord(record: TasbihRecordEntity)
+
+    @Query("DELETE FROM tasbih_records WHERE id = :id")
+    suspend fun deleteTasbihRecord(id: Long)
+
+    @Query("DELETE FROM tasbih_records")
+    suspend fun clearTasbihRecords()
+
+    // Favorites (Adhkar & Duas)
+    @Query("SELECT * FROM favorite_items WHERE itemType = :type ORDER BY createdAt DESC")
+    fun getFavoritesByType(type: String): Flow<List<FavoriteItemEntity>>
+
+    @Query("SELECT * FROM favorite_items")
+    suspend fun getAllFavoritesOnce(): List<FavoriteItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFavorite(item: FavoriteItemEntity)
+
+    @Query("DELETE FROM favorite_items WHERE compositeId = :compositeId")
+    suspend fun deleteFavorite(compositeId: String)
+
+    @Query("DELETE FROM favorite_items")
+    suspend fun clearFavorites()
+
+    // Good Deeds
+    @Query("SELECT * FROM good_deeds ORDER BY createdAt DESC LIMIT 200")
+    fun getAllGoodDeeds(): Flow<List<GoodDeedLogEntity>>
+
+    @Query("SELECT * FROM good_deeds WHERE dateKey = :dateKey ORDER BY createdAt DESC")
+    fun getGoodDeedsForDate(dateKey: String): Flow<List<GoodDeedLogEntity>>
+
+    @Query("SELECT * FROM good_deeds ORDER BY createdAt DESC")
+    suspend fun getAllGoodDeedsOnce(): List<GoodDeedLogEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGoodDeed(deed: GoodDeedLogEntity)
+
+    @Query("DELETE FROM good_deeds WHERE id = :id")
+    suspend fun deleteGoodDeed(id: Long)
+
+    @Query("DELETE FROM good_deeds")
+    suspend fun clearGoodDeeds()
+
+    // Reminders
+    @Query("SELECT * FROM reminders ORDER BY hour ASC, minute ASC")
+    fun getAllReminders(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders ORDER BY hour ASC, minute ASC")
+    suspend fun getAllRemindersOnce(): List<ReminderEntity>
+
+    @Query("SELECT COUNT(*) FROM reminders")
+    suspend fun countReminders(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReminder(reminder: ReminderEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertReminders(reminders: List<ReminderEntity>)
+
+    @Update
+    suspend fun updateReminder(reminder: ReminderEntity)
+
+    @Delete
+    suspend fun deleteReminder(reminder: ReminderEntity)
+
+    @Query("DELETE FROM reminders")
+    suspend fun clearReminders()
+
+    // Downloaded Surahs
+    @Query("SELECT * FROM downloaded_surahs ORDER BY surahNum ASC")
+    fun getAllDownloadedSurahs(): Flow<List<DownloadedSurahEntity>>
+
+    @Query("SELECT * FROM downloaded_surahs WHERE reciterId = :reciterId AND surahNum = :surahNum LIMIT 1")
+    suspend fun getDownloadedSurah(reciterId: String, surahNum: Int): DownloadedSurahEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDownloadedSurah(item: DownloadedSurahEntity)
+
+    @Query("DELETE FROM downloaded_surahs WHERE compositeKey = :key")
+    suspend fun deleteDownloadedSurah(key: String)
+
+    // Cached Prayer Days
+    @Query("SELECT * FROM cached_prayer_days WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getCachedPrayerDay(dateKey: String): CachedPrayerDayEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCachedPrayerDay(day: CachedPrayerDayEntity)
+}

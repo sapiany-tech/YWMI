@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">يومي – YWMI</string>
+    <string name="app_tagline">رفيقك إلى الطاعة كل يوم</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_quran">القرآن</string>
+    <string name="nav_adhkar">الأذكار</string>
+    <string name="nav_prayer">الصلاة</string>
+    <string name="nav_more">المزيد</string>
+    <string name="developers_label">تطوير</string>
+    <string name="developer_one">عبدالمجيد الصبياني</string>
+    <string name="developer_two">فارس الصبياني</string>
+    <string name="developers_english">Developed by Abdulmajeed Al-Sabyani &amp; Fares Al-Sabyani</string>
+    <string name="brotherhood_quote">عمل يجمعنا، وأثر نرجو أن يبقى ❤️</string>
+    <string name="about_description">يومي مشروع أخوي مشترك، اجتمعنا فيه على فكرة واحدة: تقديم عمل نافع يقرّب الناس من الطاعة، ويكون لنا فيه أثر طيب بإذن الله.</string>
+    <string name="contact_title">تواصل معنا</string>
+    <string name="contact_location">اليمن – المعرص – الشارع العام – أمام صيدلية دواكم المركزية.</string>
+    <string name="contact_facebook_url">https://www.facebook.com/share/1FqGoWqQXH/</string>
+    <string name="contact_visit_facebook">زيارة صفحتنا على فيسبوك</string>
+    <string name="contact_copy_location">نسخ عنوان الموقع</string>
+    <string name="contact_share_info">مشاركة بيانات التواصل</string>
+    <string name="notification_channel_prayer_name">مواقيت الصلاة والأذان</string>
+    <string name="notification_channel_prayer_desc">تنبيهات دخول وقت الصلاة والأذان والتنبيه المسبق</string>
+    <string name="notification_channel_reminder_name">تذكيرات العبادة اليومية</string>
+    <string name="notification_channel_reminder_desc">تذكيرات أذكار الصباح والمساء وورد القرآن وسورة الكهف والاستغفار</string>
+</resources>
