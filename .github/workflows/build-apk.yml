@@ -1,0 +1,216 @@
+name: Build YWMI APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: "تشغيل الاختبارات الآلية قبل إنشاء APK"
+        type: boolean
+        default: true
+      create_release:
+        description: "إنشاء إصدار (Release) يحتوي على رابط تحميل مباشر لملف APK"
+        type: boolean
+        default: true
+      version_tag:
+        description: "وسم الإصدار (مثال: v1.0.0)"
+        type: string
+        default: "v1.0.0"
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build & Verify Android APK (يومي – YWMI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK & resolve API 37 / 36
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK platforms & build-tools
+        run: |
+          set -e
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --update > /dev/null 2>&1 || true
+
+          echo "Installing platform-tools and build-tools..."
+          sdkmanager "platform-tools" || true
+
+          # Install exact platform 37.0 (matches compileSdk release(37) { minorApiLevel = 0 })
+          if ! sdkmanager "platforms;android-37.0"; then
+            echo "Fallback: checking available API 37/36 platforms..."
+            ALT_PLATFORM=$(sdkmanager --list | grep -oE 'platforms;android-37(\.[0-9]+)?' | sort -V | tail -n 1 || true)
+            if [ -n "$ALT_PLATFORM" ]; then
+              sdkmanager "$ALT_PLATFORM"
+            else
+              sdkmanager "platforms;android-36"
+            fi
+          fi
+
+          # Robolectric unit tests run pinned to SDK 36
+          sdkmanager "platforms;android-36" || true
+
+          # Install build-tools 37.0.0 (fallback to latest 36.x)
+          if ! sdkmanager "build-tools;37.0.0"; then
+            ALT_BT=$(sdkmanager --list | grep -oE 'build-tools;36\.[0-9]+\.[0-9]+' | sort -V | tail -n 1 || true)
+            if [ -n "$ALT_BT" ]; then
+              sdkmanager "$ALT_BT"
+            fi
+          fi
+
+          echo "Installed platforms:"
+          ls -la "$ANDROID_SDK_ROOT/platforms" || ls -la "$ANDROID_HOME/platforms" || true
+          echo "Installed build-tools:"
+          ls -la "$ANDROID_SDK_ROOT/build-tools" || ls -la "$ANDROID_HOME/build-tools" || true
+
+      - name: Set up Gradle 9.3.1 with build caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+          cache-read-only: false
+
+      - name: Prepare missing local files (.env & debug.keystore)
+        run: |
+          set -e
+          # Ensure .env exists for Secrets Gradle Plugin
+          if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            cp .env.example .env
+            echo "Created .env from .env.example"
+          fi
+
+          # Restore or generate debug.keystore required by app/build.gradle.kts signingConfigs.debugConfig
+          if [ ! -f "debug.keystore" ]; then
+            if [ -f "debug.keystore.base64" ] && [ -s "debug.keystore.base64" ]; then
+              echo "Restoring debug.keystore from debug.keystore.base64..."
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              echo "Generating fresh debug.keystore..."
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+          # Ensure gradlew is executable if present
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+          fi
+
+      - name: Verify Gradle invocation helper
+        id: gradle_cmd
+        run: |
+          if [ -f "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "cmd=./gradlew" >> "$GITHUB_OUTPUT"
+          else
+            echo "Using system Gradle 9.3.1 (wrapper jar missing from repo)"
+            echo "cmd=gradle" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit & Robolectric verification tests
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_tests }}
+        run: |
+          ${{ steps.gradle_cmd.outputs.cmd }} :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build installable Debug APK (all features included)
+        run: |
+          ${{ steps.gradle_cmd.outputs.cmd }} :app:assembleDebug --no-daemon --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/YWMI-v1.0-installable.apk
+          ls -lh dist/YWMI-v1.0-installable.apk
+
+      - name: Optional — Build signed Release APK (if GitHub Secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Release signing secrets detected — building signed Release APK..."
+            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            export KEYSTORE_PATH="$PWD/my-upload-key.jks"
+            ${{ steps.gradle_cmd.outputs.cmd }} :app:assembleRelease --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk dist/YWMI-v1.0-release.apk
+            rm -f my-upload-key.jks
+            ls -lh dist/YWMI-v1.0-release.apk
+          else
+            echo "No release keystore secrets configured — skipping release build. The installable APK (YWMI-v1.0-installable.apk) is ready."
+          fi
+
+      - name: Verify APK signature, integrity, and app metadata
+        run: |
+          set -e
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER=$(find "$SDK_DIR/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          AAPT2=$(find "$SDK_DIR/build-tools" -name "aapt2" | sort -V | tail -n 1)
+
+          for apk in dist/*.apk; do
+            echo "=== Verifying $apk ==="
+            unzip -tq "$apk"
+            if [ -n "$APKSIGNER" ]; then
+              "$APKSIGNER" verify --print-certs "$apk"
+            fi
+            if [ -n "$AAPT2" ]; then
+              "$AAPT2" dump badging "$apk" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|application-label)" || true
+            fi
+            echo "Size: $(du -h "$apk" | cut -f1)"
+          done
+
+      - name: Upload APK Artifacts (one-click download)
+        uses: actions/upload-artifact@v4
+        with:
+          name: YWMI-Android-APK
+          path: dist/*.apk
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Upload test report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YWMI-Test-Reports
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
+
+      - name: Create GitHub Release with direct APK download
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.create_release) || startsWith(github.ref, 'refs/tags/v') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version_tag || 'v1.0.0' }}
+          name: "يومي – YWMI (${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.version_tag || 'v1.0.0' }})"
+          body: |
+            ## تطبيق يومي – YWMI
+            **رفيقك إلى الطاعة كل يوم**
+
+            تطوير: **عبدالمجيد الصبياني** و **فارس الصبياني**
+            *«عمل يجمعنا، وأثر نرجو أن يبقى ❤️»*
+
+            ### طريقة التثبيت على هاتف Android:
+            1. حمّل ملف **`YWMI-v1.0-installable.apk`** من قائمة **Assets** بالأسفل.
+            2. افتح الملف على هاتفك، وإذا طُلب منك اسمح بخيار **التثبيت من مصادر غير معروفة**.
+            3. اضغط **تثبيت** واستمتع بالتطبيق مجاناً بالكامل ودون إعلانات.
+          files: dist/*.apk
+          draft: false
+          prerelease: false
