@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
@@ -62,6 +63,7 @@ import com.example.ui.theme.SuccessGreen
 fun AdhkarScreen(
     viewModel: YwmiViewModel,
     onBack: (() -> Unit)? = null,
+    onOpenHeartDhikr: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val favorites by viewModel.favoriteAdhkar.collectAsStateWithLifecycle()
@@ -94,6 +96,34 @@ fun AdhkarScreen(
             subtitle = "حصن المسلم اليومي مع المصادر الموثقة",
             onBack = onBack
         )
+
+        if (onOpenHeartDhikr != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = true,
+                    onClick = {},
+                    label = { Text("الأذكار اليومية") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("adhkar_tab_daily")
+                )
+                FilterChip(
+                    selected = false,
+                    onClick = onOpenHeartDhikr,
+                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                    label = { Text("ذكّر قلبك") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("adhkar_tab_heart_dhikr")
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+        }
 
         OutlinedTextField(
             value = searchQuery,

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -47,6 +48,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.content.MuezzinCatalog
 import com.example.data.content.YemenCitiesData
 import com.example.domain.PrayerTimeCalculator
 import com.example.notifications.AlarmScheduler
@@ -86,18 +89,25 @@ import java.util.TimeZone
 fun PrayerTimesScreen(
     viewModel: YwmiViewModel,
     onBack: (() -> Unit)? = null,
+    onOpenMuezzins: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val schedule by viewModel.todaySchedule.collectAsStateWithLifecycle()
+    val azanPlayback by viewModel.azanPlaybackState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var showCityDialog by remember { mutableStateOf(false) }
     var showMethodDialog by remember { mutableStateOf(false) }
     var citySearch by remember { mutableStateOf("") }
-    var isTestingAudio by remember { mutableStateOf(false) }
     var hasNotifPerm by remember { mutableStateOf(NotificationHelper.canPostNotifications(context)) }
     var hasExactPerm by remember { mutableStateOf(AlarmScheduler.canScheduleExact(context)) }
+    var volumeStatus by remember { mutableStateOf(viewModel.getDeviceVolumeStatus()) }
+
+    val activeMuezzin = remember(settings.defaultMuezzinId) {
+        MuezzinCatalog.byId(settings.defaultMuezzinId)
+    }
+    val isTestingAudio = azanPlayback.isPlaying || azanPlayback.isLoading
 
     var nowMin by remember { mutableIntStateOf(currentMinuteOfDay()) }
     var nowSec by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.SECOND)) }
@@ -107,6 +117,7 @@ fun PrayerTimesScreen(
             nowSec = Calendar.getInstance().get(Calendar.SECOND)
             hasNotifPerm = NotificationHelper.canPostNotifications(context)
             hasExactPerm = AlarmScheduler.canScheduleExact(context)
+            volumeStatus = viewModel.getDeviceVolumeStatus()
             delay(1000L)
         }
     }
@@ -368,25 +379,40 @@ fun PrayerTimesScreen(
                                 )
                             }
                         }
+                        Text("المؤذن الحالي: ${activeMuezzin.nameArabic}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (volumeStatus.isAlarmMuted) {
+                            Text(
+                                text = "تنبيه: صوت المنبه مكتوم في جهازك (${volumeStatus.alarmPercent}%). ارفع مستوى صوت المنبه أو افتح إعدادات الأصوات.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedButton(
-                                onClick = {
-                                    if (isTestingAudio) {
-                                        NotificationHelper.stopAlertAudio()
-                                        isTestingAudio = false
-                                    } else {
-                                        NotificationHelper.playAlertAudio(
-                                            context,
-                                            if (settings.prayerSoundMode == "silent") "chime" else settings.prayerSoundMode
-                                        )
-                                        isTestingAudio = true
-                                    }
-                                },
-                                modifier = Modifier.testTag("prayer_test_audio_button")
+                                onClick = { viewModel.toggleTestAzan() },
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("prayer_test_audio_button")
                             ) {
-                                Icon(if (isTestingAudio) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = null)
+                                if (azanPlayback.isLoading) {
+                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                } else {
+                                    Icon(if (isTestingAudio) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, contentDescription = null)
+                                }
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (isTestingAudio) "إيقاف التجربة" else "تجربة الصوت الآن")
+                                Text(if (isTestingAudio) "إيقاف التجربة" else "اختبار صوت الأذان")
+                            }
+                            if (onOpenMuezzins != null) {
+                                Button(
+                                    onClick = onOpenMuezzins,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("prayer_open_muezzins_button")
+                                ) {
+                                    Icon(Icons.Rounded.RecordVoiceOver, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("المؤذنون")
+                                }
                             }
                         }
 

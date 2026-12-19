@@ -122,4 +122,17 @@ interface YwmiDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCachedPrayerDay(day: CachedPrayerDayEntity)
+
+    // Downloaded Muezzins (Azan audio)
+    @Query("SELECT * FROM downloaded_muezzins ORDER BY downloadedAt DESC")
+    fun getAllDownloadedMuezzins(): Flow<List<DownloadedMuezzinEntity>>
+
+    @Query("SELECT * FROM downloaded_muezzins WHERE muezzinId = :muezzinId LIMIT 1")
+    suspend fun getDownloadedMuezzin(muezzinId: String): DownloadedMuezzinEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDownloadedMuezzin(entity: DownloadedMuezzinEntity)
+
+    @Query("DELETE FROM downloaded_muezzins WHERE muezzinId = :muezzinId")
+    suspend fun deleteDownloadedMuezzin(muezzinId: String)
 }

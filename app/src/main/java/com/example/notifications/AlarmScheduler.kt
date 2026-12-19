@@ -17,10 +17,13 @@ object AlarmScheduler {
     const val EXTRA_IS_PRE_ALERT = "extra_is_pre_alert"
     const val EXTRA_PRE_MINUTES = "extra_pre_minutes"
     const val EXTRA_SOUND_MODE = "extra_sound_mode"
+    const val EXTRA_MUEZZIN_ID = "extra_muezzin_id"
 
     const val EXTRA_REMINDER_ID = "extra_reminder_id"
     const val EXTRA_REMINDER_TITLE = "extra_reminder_title"
     const val EXTRA_REMINDER_BODY = "extra_reminder_body"
+
+    private const val HEART_DHIKR_REQUEST_CODE = 3100
 
     private val prayerRequestCodes = mapOf(
         "fajr" to 1001,
@@ -72,13 +75,14 @@ object AlarmScheduler {
             val baseCode = prayerRequestCodes[key] ?: return@forEach
             val preCode = baseCode + 50
             val name = prayerArabicNames[key] ?: key
+            val muezzinId = settings.effectiveMuezzinFor(key)
 
-            // Main prayer alarm
             val mainIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
                 putExtra(EXTRA_PRAYER_KEY, key)
                 putExtra(EXTRA_PRAYER_NAME, name)
                 putExtra(EXTRA_IS_PRE_ALERT, false)
                 putExtra(EXTRA_SOUND_MODE, if (enabled) settings.prayerSoundMode else "silent")
+                putExtra(EXTRA_MUEZZIN_ID, muezzinId)
             }
             val mainPi = PendingIntent.getBroadcast(
                 context,
@@ -93,13 +97,13 @@ object AlarmScheduler {
                 am.cancel(mainPi)
             }
 
-            // Pre-prayer alert
             val preIntent = Intent(context, PrayerAlarmReceiver::class.java).apply {
                 putExtra(EXTRA_PRAYER_KEY, key)
                 putExtra(EXTRA_PRAYER_NAME, name)
                 putExtra(EXTRA_IS_PRE_ALERT, true)
                 putExtra(EXTRA_PRE_MINUTES, settings.prePrayerMinutes)
                 putExtra(EXTRA_SOUND_MODE, "chime")
+                putExtra(EXTRA_MUEZZIN_ID, muezzinId)
             }
             val prePi = PendingIntent.getBroadcast(
                 context,
@@ -114,6 +118,59 @@ object AlarmScheduler {
             } else {
                 am.cancel(prePi)
             }
+        }
+    }
+
+    fun scheduleHeartDhikr(context: Context, settings: YwmiSettings) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, HeartDhikrReceiver::class.java).apply {
+            action = HeartDhikrReceiver.ACTION_TRIGGER
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            HEART_DHIKR_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        if (!settings.heartDhikrEnabled) {
+            am.cancel(pi)
+            return
+        }
+
+        val intervalMs = settings.heartDhikrIntervalMinutes.coerceAtLeast(1) * 60_000L
+        val candidateMillis = System.currentTimeMillis() + intervalMs
+        val candidateCal = Calendar.getInstance().apply { timeInMillis = candidateMillis }
+        val minOfDay = candidateCal.get(Calendar.HOUR_OF_DAY) * 60 + candidateCal.get(Calendar.MINUTE)
+
+        val triggerMillis = if (isInsideWindow(minOfDay, settings.heartDhikrStartMinutes, settings.heartDhikrEndMinutes)) {
+            candidateMillis
+        } else {
+            nextOccurrenceCalendar(settings.heartDhikrStartMinutes / 60, settings.heartDhikrStartMinutes % 60, Calendar.getInstance()).timeInMillis
+        }
+        scheduleExactOrFallback(am, triggerMillis, pi)
+    }
+
+    fun cancelHeartDhikr(context: Context) {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, HeartDhikrReceiver::class.java).apply {
+            action = HeartDhikrReceiver.ACTION_TRIGGER
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            HEART_DHIKR_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        am.cancel(pi)
+    }
+
+    fun isInsideWindow(minuteOfDay: Int, startMin: Int, endMin: Int): Boolean {
+        return if (startMin <= endMin) {
+            minuteOfDay in startMin..endMin
+        } else {
+            // Overnight window (e.g., 22:00 .. 04:00)
+            minuteOfDay >= startMin || minuteOfDay <= endMin
         }
     }
 

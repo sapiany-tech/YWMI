@@ -76,3 +76,11 @@ data class CachedPrayerDayEntity(
     val methodId: String,
     val asrJuristic: String
 )
+
+@Entity(tableName = "downloaded_muezzins")
+data class DownloadedMuezzinEntity(
+    @PrimaryKey val muezzinId: String,
+    val localPath: String,
+    val sizeBytes: Long,
+    val downloadedAt: Long = System.currentTimeMillis()
+)

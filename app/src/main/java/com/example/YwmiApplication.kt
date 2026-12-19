@@ -1,17 +1,20 @@
 package com.example
 
 import android.app.Application
+import com.example.data.content.MuezzinCatalog
 import com.example.data.content.QuranRepository
 import com.example.data.local.ReminderEntity
 import com.example.data.local.SettingsDataStore
 import com.example.data.local.YwmiDatabase
 import com.example.domain.AudioRecitationManager
+import com.example.domain.MuezzinDownloadManager
 import com.example.domain.QuranDownloadManager
 import com.example.notifications.AlarmScheduler
 import com.example.notifications.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class YwmiApplication : Application() {
@@ -27,6 +30,8 @@ class YwmiApplication : Application() {
         private set
     lateinit var audioManager: AudioRecitationManager
         private set
+    lateinit var muezzinDownloadManager: MuezzinDownloadManager
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -35,15 +40,20 @@ class YwmiApplication : Application() {
         quranRepository = QuranRepository(this)
         downloadManager = QuranDownloadManager(this, database.ywmiDao())
         audioManager = AudioRecitationManager(this, database.ywmiDao())
+        muezzinDownloadManager = MuezzinDownloadManager(this, database.ywmiDao())
 
         NotificationHelper.createChannels(this)
 
         applicationScope.launch {
             seedDefaultRemindersIfNeeded()
+            val downloadedMuezzins = database.ywmiDao().getAllDownloadedMuezzins().first()
+            muezzinDownloadManager.syncInitialPartStates(MuezzinCatalog.list, downloadedMuezzins)
+
             val settings = settingsDataStore.getSettingsOnce()
             val reminders = database.ywmiDao().getAllRemindersOnce()
             AlarmScheduler.scheduleAllPrayers(this@YwmiApplication, settings)
             AlarmScheduler.scheduleAllReminders(this@YwmiApplication, reminders)
+            AlarmScheduler.scheduleHeartDhikr(this@YwmiApplication, settings)
         }
     }
 
@@ -85,7 +95,7 @@ class YwmiApplication : Application() {
                         type = "kahf_friday",
                         hour = 9,
                         minute = 0,
-                        daysCsv = "6", // Calendar.FRIDAY == 6
+                        daysCsv = "6",
                         enabled = true
                     ),
                     ReminderEntity(

@@ -4,10 +4,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.GridView
@@ -31,9 +33,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -43,15 +47,18 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.ui.YwmiViewModel
+import com.example.ui.components.HeartDhikrBanner
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AdhkarScreen
 import com.example.ui.screens.ContactScreen
 import com.example.ui.screens.DuasScreen
 import com.example.ui.screens.GoodDeedsScreen
 import com.example.ui.screens.HadithScreen
+import com.example.ui.screens.HeartDhikrScreen
 import com.example.ui.screens.HijriCalendarScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MoreScreen
+import com.example.ui.screens.MuezzinsScreen
 import com.example.ui.screens.PrayerTimesScreen
 import com.example.ui.screens.QuranReaderScreen
 import com.example.ui.screens.QuranScreen
@@ -88,6 +95,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun YwmiApp(viewModel: YwmiViewModel = viewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val heartDhikrBannerItem by viewModel.heartDhikrBannerItem.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -105,6 +113,7 @@ fun YwmiApp(viewModel: YwmiViewModel = viewModel()) {
         darkThemeMode = settings.themeMode,
         fontScale = settings.uiFontScale
     ) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
@@ -180,10 +189,28 @@ fun YwmiApp(viewModel: YwmiViewModel = viewModel()) {
                     )
                 }
                 composable("adhkar") {
-                    AdhkarScreen(viewModel = viewModel)
+                    AdhkarScreen(
+                        viewModel = viewModel,
+                        onOpenHeartDhikr = { navController.navigate("heart_dhikr") { launchSingleTop = true } }
+                    )
+                }
+                composable("heart_dhikr") {
+                    HeartDhikrScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() }
+                    )
                 }
                 composable("prayer") {
-                    PrayerTimesScreen(viewModel = viewModel)
+                    PrayerTimesScreen(
+                        viewModel = viewModel,
+                        onOpenMuezzins = { navController.navigate("muezzins") { launchSingleTop = true } }
+                    )
+                }
+                composable("muezzins") {
+                    MuezzinsScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() }
+                    )
                 }
                 composable("more") {
                     MoreScreen(
@@ -243,6 +270,17 @@ fun YwmiApp(viewModel: YwmiViewModel = viewModel()) {
                     )
                 }
             }
+        }
+        HeartDhikrBanner(
+            item = heartDhikrBannerItem,
+            side = settings.heartDhikrSide,
+            durationSeconds = settings.heartDhikrDurationSeconds,
+            onDismiss = { viewModel.dismissHeartDhikrBanner() },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .zIndex(10f)
+        )
         }
     }
 }

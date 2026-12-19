@@ -60,6 +60,23 @@ object BackupManager {
                     put("ishaSoundEnabled", settings.ishaSoundEnabled)
                     put("prePrayerMinutes", settings.prePrayerMinutes)
                     put("hijriDayOffset", settings.hijriDayOffset)
+                    put("defaultMuezzinId", settings.defaultMuezzinId)
+                    put("fajrMuezzinId", settings.fajrMuezzinId)
+                    put("dhuhrMuezzinId", settings.dhuhrMuezzinId)
+                    put("asrMuezzinId", settings.asrMuezzinId)
+                    put("maghribMuezzinId", settings.maghribMuezzinId)
+                    put("ishaMuezzinId", settings.ishaMuezzinId)
+                    put("heartDhikrEnabled", settings.heartDhikrEnabled)
+                    put("heartDhikrIntervalMinutes", settings.heartDhikrIntervalMinutes)
+                    put("heartDhikrOrderMode", settings.heartDhikrOrderMode)
+                    put("heartDhikrStartMinutes", settings.heartDhikrStartMinutes)
+                    put("heartDhikrEndMinutes", settings.heartDhikrEndMinutes)
+                    put("heartDhikrSide", settings.heartDhikrSide)
+                    put("heartDhikrDurationSeconds", settings.heartDhikrDurationSeconds)
+                    put("heartDhikrSound", settings.heartDhikrSound)
+                    put("heartDhikrVibrate", settings.heartDhikrVibrate)
+                    put("heartDhikrEnabledIdsCsv", settings.heartDhikrEnabledIdsCsv)
+                    put("heartDhikrUseOverlay", settings.heartDhikrUseOverlay)
                 })
 
                 put("bookmarks", JSONArray().apply {
@@ -171,7 +188,24 @@ object BackupManager {
                         maghribSoundEnabled = s.optBoolean("maghribSoundEnabled", cur.maghribSoundEnabled),
                         ishaSoundEnabled = s.optBoolean("ishaSoundEnabled", cur.ishaSoundEnabled),
                         prePrayerMinutes = s.optInt("prePrayerMinutes", cur.prePrayerMinutes),
-                        hijriDayOffset = s.optInt("hijriDayOffset", cur.hijriDayOffset)
+                        hijriDayOffset = s.optInt("hijriDayOffset", cur.hijriDayOffset),
+                        defaultMuezzinId = s.optString("defaultMuezzinId", cur.defaultMuezzinId),
+                        fajrMuezzinId = s.optString("fajrMuezzinId", cur.fajrMuezzinId),
+                        dhuhrMuezzinId = s.optString("dhuhrMuezzinId", cur.dhuhrMuezzinId),
+                        asrMuezzinId = s.optString("asrMuezzinId", cur.asrMuezzinId),
+                        maghribMuezzinId = s.optString("maghribMuezzinId", cur.maghribMuezzinId),
+                        ishaMuezzinId = s.optString("ishaMuezzinId", cur.ishaMuezzinId),
+                        heartDhikrEnabled = s.optBoolean("heartDhikrEnabled", cur.heartDhikrEnabled),
+                        heartDhikrIntervalMinutes = s.optInt("heartDhikrIntervalMinutes", cur.heartDhikrIntervalMinutes),
+                        heartDhikrOrderMode = s.optString("heartDhikrOrderMode", cur.heartDhikrOrderMode),
+                        heartDhikrStartMinutes = s.optInt("heartDhikrStartMinutes", cur.heartDhikrStartMinutes),
+                        heartDhikrEndMinutes = s.optInt("heartDhikrEndMinutes", cur.heartDhikrEndMinutes),
+                        heartDhikrSide = s.optString("heartDhikrSide", cur.heartDhikrSide),
+                        heartDhikrDurationSeconds = s.optInt("heartDhikrDurationSeconds", cur.heartDhikrDurationSeconds),
+                        heartDhikrSound = s.optBoolean("heartDhikrSound", cur.heartDhikrSound),
+                        heartDhikrVibrate = s.optBoolean("heartDhikrVibrate", cur.heartDhikrVibrate),
+                        heartDhikrEnabledIdsCsv = s.optString("heartDhikrEnabledIdsCsv", cur.heartDhikrEnabledIdsCsv),
+                        heartDhikrUseOverlay = s.optBoolean("heartDhikrUseOverlay", cur.heartDhikrUseOverlay)
                     )
                 )
                 restoredItems++

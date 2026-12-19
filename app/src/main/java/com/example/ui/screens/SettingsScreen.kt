@@ -17,11 +17,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ContactPhone
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LocationCity
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Card
@@ -166,6 +168,24 @@ fun SettingsScreen(
                     subtitle = settings.cityName,
                     onClick = { onNavigate("prayer") },
                     testTag = "settings_prayer_row"
+                )
+            }
+            item {
+                SettingsRowCard(
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    title = "أصوات المؤذنين واختبار الأذان",
+                    subtitle = "معاينة وتنزيل المؤذنين وفحص صوت الجهاز",
+                    onClick = { onNavigate("muezzins") },
+                    testTag = "settings_muezzins_row"
+                )
+            }
+            item {
+                SettingsRowCard(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = "ذكّر قلبك",
+                    subtitle = if (settings.heartDhikrEnabled) "مفعّل • كل ${settings.heartDhikrIntervalMinutes} دقيقة" else "متوقف مؤقتاً",
+                    onClick = { onNavigate("heart_dhikr") },
+                    testTag = "settings_heart_dhikr_row"
                 )
             }
             item {

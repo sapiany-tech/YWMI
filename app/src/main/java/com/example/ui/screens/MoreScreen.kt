@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContactPhone
 import androidx.compose.material.icons.rounded.Favorite
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material3.Card
@@ -49,6 +51,8 @@ private data class MoreMenuItem(
 )
 
 private val moreItems = listOf(
+    MoreMenuItem("ذكّر قلبك", "تذكير لطيف بالصلاة على النبي ﷺ وذكر الله", Icons.Rounded.AutoAwesome, "heart_dhikr"),
+    MoreMenuItem("أصوات المؤذنين والأذان", "معاينة وتنزيل أشهر المؤذنين أوفلاين", Icons.Rounded.RecordVoiceOver, "muezzins"),
     MoreMenuItem("المسبحة الإلكترونية", "تسبيح مع عداد وحفظ وسجل", Icons.Rounded.RadioButtonChecked, "tasbih"),
     MoreMenuItem("الأدعية", "أدعية من القرآن والسنة الصحيحة", Icons.Rounded.VolunteerActivism, "duas"),
     MoreMenuItem("حديث اليوم", "أحاديث موثقة ومشاركة كبطاقة", Icons.Rounded.FormatQuote, "hadith"),

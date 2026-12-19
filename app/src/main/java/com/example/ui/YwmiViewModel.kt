@@ -7,11 +7,16 @@ import com.example.YwmiApplication
 import com.example.data.content.AuthenticHadithData
 import com.example.data.content.CityOption
 import com.example.data.content.HadithItem
+import com.example.data.content.HeartDhikrData
+import com.example.data.content.HeartDhikrItem
 import com.example.data.content.JuzInfo
+import com.example.data.content.Muezzin
+import com.example.data.content.MuezzinCatalog
 import com.example.data.content.QuranSearchResult
 import com.example.data.content.SurahData
 import com.example.data.local.BookmarkEntity
 import com.example.data.local.CachedPrayerDayEntity
+import com.example.data.local.DownloadedMuezzinEntity
 import com.example.data.local.DownloadedSurahEntity
 import com.example.data.local.FavoriteItemEntity
 import com.example.data.local.GoodDeedLogEntity
@@ -19,11 +24,18 @@ import com.example.data.local.ReminderEntity
 import com.example.data.local.TasbihRecordEntity
 import com.example.data.local.YwmiSettings
 import com.example.domain.AudioPlayerState
+import com.example.domain.AzanAudioEngine
+import com.example.domain.AzanPlaybackState
 import com.example.domain.BackupManager
+import com.example.domain.DeviceVolumeStatus
+import com.example.domain.MuezzinDownloadState
 import com.example.domain.PrayerSchedule
 import com.example.domain.PrayerTimeCalculator
 import com.example.notifications.AlarmScheduler
+import com.example.notifications.NotificationHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -32,10 +44,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
+import kotlin.random.Random
 
 class YwmiViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as YwmiApplication
@@ -44,6 +59,7 @@ class YwmiViewModel(application: Application) : AndroidViewModel(application) {
     val quranRepo = app.quranRepository
     val downloadManager = app.downloadManager
     val audioManager = app.audioManager
+    val muezzinDownloadManager = app.muezzinDownloadManager
 
     val settings: StateFlow<YwmiSettings> = settingsStore.settingsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), YwmiSettings())
@@ -68,6 +84,17 @@ class YwmiViewModel(application: Application) : AndroidViewModel(application) {
 
     val downloadedSurahs: StateFlow<List<DownloadedSurahEntity>> = dao.getAllDownloadedSurahs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val downloadedMuezzins: StateFlow<List<DownloadedMuezzinEntity>> = dao.getAllDownloadedMuezzins()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val muezzinDownloadStates: StateFlow<Map<String, MuezzinDownloadState>> = muezzinDownloadManager.states
+    val azanPlaybackState: StateFlow<AzanPlaybackState> = AzanAudioEngine.state
+
+    private val _heartDhikrBannerItem = MutableStateFlow<HeartDhikrItem?>(null)
+    val heartDhikrBannerItem: StateFlow<HeartDhikrItem?> = _heartDhikrBannerItem.asStateFlow()
+
+    private var heartDhikrTickerJob: Job? = null
 
     val downloadProgress: StateFlow<Map<String, Float>> = downloadManager.progressMap
     val audioState: StateFlow<AudioPlayerState> = audioManager.state
@@ -154,6 +181,35 @@ class YwmiViewModel(application: Application) : AndroidViewModel(application) {
                     audioManager.clearError()
                 }
             }
+        }
+        viewModelScope.launch {
+            downloadedMuezzins.collect { list ->
+                muezzinDownloadManager.syncInitialPartStates(MuezzinCatalog.list, list)
+            }
+        }
+        viewModelScope.launch {
+            muezzinDownloadManager.eventMessage.collect { msg ->
+                if (!msg.isNullOrBlank()) {
+                    _toastMessage.emit(msg)
+                    muezzinDownloadManager.clearEventMessage()
+                }
+            }
+        }
+        viewModelScope.launch {
+            AzanAudioEngine.state.collect { st ->
+                if (!st.errorMessage.isNullOrBlank()) {
+                    _toastMessage.emit(st.errorMessage)
+                    AzanAudioEngine.clearError()
+                }
+            }
+        }
+        viewModelScope.launch {
+            settings
+                .map { it.heartDhikrEnabled to it.heartDhikrIntervalMinutes }
+                .distinctUntilChanged()
+                .collect { (enabled, intervalMin) ->
+                    restartHeartDhikrTicker(enabled, intervalMin)
+                }
         }
     }
 
@@ -414,6 +470,196 @@ class YwmiViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setUiFontScale(scale) }
     }
 
+    // ---- Azan & Muezzins ----
+    fun getDeviceVolumeStatus(): DeviceVolumeStatus = AzanAudioEngine.getVolumeStatus(app)
+
+    fun setDefaultMuezzin(muezzinId: String) {
+        viewModelScope.launch {
+            settingsStore.setDefaultMuezzin(muezzinId)
+            reschedulePrayers()
+            val m = MuezzinCatalog.byId(muezzinId)
+            _toastMessage.emit("تم تعيين ${m.nameArabic} مؤذناً افتراضياً")
+        }
+    }
+
+    fun setPrayerMuezzin(prayerKey: String, muezzinId: String) {
+        viewModelScope.launch {
+            settingsStore.setPrayerMuezzin(prayerKey, muezzinId)
+            reschedulePrayers()
+            val label = if (muezzinId.isBlank()) "المؤذن الافتراضي" else MuezzinCatalog.byId(muezzinId).nameArabic
+            _toastMessage.emit("تم التحديث إلى: $label")
+        }
+    }
+
+    fun previewMuezzin(muezzin: Muezzin) {
+        val current = AzanAudioEngine.state.value
+        if ((current.isPlaying || current.isLoading) && current.activeSourceId == muezzin.id) {
+            AzanAudioEngine.stop()
+            return
+        }
+        val local = muezzinDownloadManager.getLocalFileIfReady(muezzin.id)
+        AzanAudioEngine.playMuezzin(
+            context = app,
+            muezzinId = muezzin.id,
+            localFilePath = local?.absolutePath,
+            isAlarmMode = false
+        )
+    }
+
+    fun toggleTestAzan() {
+        val current = AzanAudioEngine.state.value
+        if (current.isPlaying || current.isLoading) {
+            AzanAudioEngine.stop()
+            return
+        }
+        val s = settings.value
+        if (s.prayerSoundMode == "chime") {
+            AzanAudioEngine.playChime(app, isAlarmMode = false)
+        } else {
+            val muezzinId = s.defaultMuezzinId
+            val local = muezzinDownloadManager.getLocalFileIfReady(muezzinId)
+            AzanAudioEngine.playMuezzin(
+                context = app,
+                muezzinId = muezzinId,
+                localFilePath = local?.absolutePath,
+                isAlarmMode = false
+            )
+        }
+    }
+
+    fun stopAzan() {
+        AzanAudioEngine.stop()
+    }
+
+    fun startOrResumeMuezzinDownload(muezzin: Muezzin) {
+        muezzinDownloadManager.startOrResume(muezzin)
+    }
+
+    fun pauseMuezzinDownload(muezzinId: String) {
+        muezzinDownloadManager.pause(muezzinId)
+    }
+
+    fun deleteMuezzinDownload(muezzin: Muezzin) {
+        viewModelScope.launch {
+            if (settings.value.defaultMuezzinId == muezzin.id) {
+                settingsStore.setDefaultMuezzin(MuezzinCatalog.DEFAULT_ID)
+                reschedulePrayers()
+            }
+            muezzinDownloadManager.delete(muezzin)
+        }
+    }
+
+    // ---- «ذكّر قلبك» Dhikr Reminders ----
+    private fun restartHeartDhikrTicker(enabled: Boolean, intervalMinutes: Int) {
+        heartDhikrTickerJob?.cancel()
+        if (!enabled) return
+        val intervalMs = intervalMinutes.coerceAtLeast(1) * 60_000L
+        heartDhikrTickerJob = viewModelScope.launch {
+            while (true) {
+                delay(intervalMs)
+                val cur = settings.value
+                if (!cur.heartDhikrEnabled) break
+                val enabledList = HeartDhikrData.enabledItemsFromCsv(cur.heartDhikrEnabledIdsCsv)
+                if (enabledList.isEmpty()) continue
+                val now = Calendar.getInstance()
+                val minOfDay = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+                if (!AlarmScheduler.isInsideWindow(minOfDay, cur.heartDhikrStartMinutes, cur.heartDhikrEndMinutes)) {
+                    continue
+                }
+                val idx = if (cur.heartDhikrOrderMode == "random") {
+                    Random.nextInt(enabledList.size)
+                } else {
+                    cur.heartDhikrLastIndex % enabledList.size
+                }
+                val item = enabledList[idx]
+                _heartDhikrBannerItem.value = item
+                if (cur.heartDhikrVibrate) NotificationHelper.triggerShortVibration(app)
+                if (cur.heartDhikrSound) AzanAudioEngine.playChime(app, isAlarmMode = false)
+                settingsStore.setHeartDhikrLastIndex((idx + 1) % enabledList.size)
+            }
+        }
+    }
+
+    fun setHeartDhikrEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setHeartDhikrEnabled(enabled)
+            val s = settingsStore.getSettingsOnce()
+            AlarmScheduler.scheduleHeartDhikr(app, s)
+            _toastMessage.emit(if (enabled) "تم تفعيل تذكيرات ذكّر قلبك" else "تم إيقاف تذكيرات ذكّر قلبك مؤقتاً")
+        }
+    }
+
+    fun setHeartDhikrInterval(minutes: Int) {
+        viewModelScope.launch {
+            settingsStore.setHeartDhikrInterval(minutes)
+            val s = settingsStore.getSettingsOnce()
+            AlarmScheduler.scheduleHeartDhikr(app, s)
+        }
+    }
+
+    fun setHeartDhikrOrderMode(mode: String) {
+        viewModelScope.launch { settingsStore.setHeartDhikrOrderMode(mode) }
+    }
+
+    fun setHeartDhikrWindow(startMin: Int, endMin: Int) {
+        viewModelScope.launch {
+            settingsStore.setHeartDhikrWindow(startMin, endMin)
+            val s = settingsStore.getSettingsOnce()
+            AlarmScheduler.scheduleHeartDhikr(app, s)
+        }
+    }
+
+    fun setHeartDhikrSide(side: String) {
+        viewModelScope.launch { settingsStore.setHeartDhikrSide(side) }
+    }
+
+    fun setHeartDhikrDuration(seconds: Int) {
+        viewModelScope.launch { settingsStore.setHeartDhikrDuration(seconds) }
+    }
+
+    fun setHeartDhikrSound(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHeartDhikrSound(enabled) }
+    }
+
+    fun setHeartDhikrVibrate(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHeartDhikrVibrate(enabled) }
+    }
+
+    fun setHeartDhikrUseOverlay(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHeartDhikrUseOverlay(enabled) }
+    }
+
+    fun toggleHeartDhikrItem(id: String) {
+        viewModelScope.launch {
+            val cur = settingsStore.getSettingsOnce()
+            val set = cur.heartDhikrEnabledIdsCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet()
+            if (set.contains(id)) {
+                if (set.size <= 1) {
+                    _toastMessage.emit("أبقِ ذكراً واحداً على الأقل مفعّلاً.")
+                    return@launch
+                }
+                set.remove(id)
+            } else {
+                set.add(id)
+            }
+            val ordered = HeartDhikrData.items.map { it.id }.filter { set.contains(it) }
+            settingsStore.setHeartDhikrEnabledIds(ordered.joinToString(","))
+        }
+    }
+
+    fun previewHeartDhikrBanner(item: HeartDhikrItem? = null) {
+        val enabledList = HeartDhikrData.enabledItemsFromCsv(settings.value.heartDhikrEnabledIdsCsv)
+        val chosen = item ?: enabledList.firstOrNull() ?: HeartDhikrData.items.first()
+        _heartDhikrBannerItem.value = chosen
+        val cur = settings.value
+        if (cur.heartDhikrVibrate) NotificationHelper.triggerShortVibration(app)
+        if (cur.heartDhikrSound) AzanAudioEngine.playChime(app, isAlarmMode = false)
+    }
+
+    fun dismissHeartDhikrBanner() {
+        _heartDhikrBannerItem.value = null
+    }
+
     // ---- Backup & Restore ----
     suspend fun buildBackupJson(): String = BackupManager.exportToJson(dao, settingsStore)
 
@@ -424,6 +670,7 @@ class YwmiViewModel(application: Application) : AndroidViewModel(application) {
                 reschedulePrayers()
                 val rems = dao.getAllRemindersOnce()
                 AlarmScheduler.scheduleAllReminders(app, rems)
+                AlarmScheduler.scheduleHeartDhikr(app, settingsStore.getSettingsOnce())
                 _toastMessage.emit("تمت استعادة النسخة الاحتياطية بنجاح ($count عنصر)")
             }.onFailure { err ->
                 _toastMessage.emit(err.message ?: "تعذر قراءة ملف النسخة الاحتياطية")
@@ -433,6 +680,7 @@ class YwmiViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        heartDhikrTickerJob?.cancel()
         audioManager.stop()
     }
 

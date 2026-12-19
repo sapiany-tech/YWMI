@@ -5,9 +5,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.content.AuthenticAdhkarData
 import com.example.data.content.AuthenticDuasData
 import com.example.data.content.AuthenticHadithData
+import com.example.data.content.HeartDhikrData
+import com.example.data.content.MuezzinCatalog
 import com.example.data.content.QuranRepository
+import com.example.data.local.YwmiSettings
 import com.example.domain.HijriCalendarHelper
 import com.example.domain.PrayerTimeCalculator
+import com.example.notifications.AlarmScheduler
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,5 +119,62 @@ class YwmiVerificationTest {
         assertEquals("عمل يجمعنا، وأثر نرجو أن يبقى ❤️", context.getString(R.string.brotherhood_quote))
         assertEquals("https://www.facebook.com/share/1FqGoWqQXH/", context.getString(R.string.contact_facebook_url))
         assertTrue(context.getString(R.string.contact_location).contains("المعرص"))
+    }
+
+    @Test
+    fun verify_muezzin_catalog_and_overrides() {
+        assertEquals(6, MuezzinCatalog.list.size)
+        val defaultMuezzin = MuezzinCatalog.byId(MuezzinCatalog.DEFAULT_ID)
+        assertTrue(defaultMuezzin.isBundled)
+        assertEquals("أحمد النفيس", defaultMuezzin.nameArabic)
+        assertTrue(MuezzinCatalog.list.all { it.url.startsWith("https://cdn.aladhan.com/audio/adhans/") })
+        // Ensure excluded non-Azan file (a3.mp3) is never present
+        assertFalse(MuezzinCatalog.list.any { it.url.endsWith("/a3.mp3") })
+
+        // Unknown ID falls back safely to default bundled muezzin
+        assertEquals(MuezzinCatalog.DEFAULT_ID, MuezzinCatalog.byId("nonexistent_id").id)
+
+        val settings = YwmiSettings(
+            defaultMuezzinId = "ahmad_al_nafees",
+            fajrMuezzinId = "mansour_al_zahrani",
+            ishaMuezzinId = ""
+        )
+        assertEquals("mansour_al_zahrani", settings.effectiveMuezzinFor("fajr"))
+        assertEquals("ahmad_al_nafees", settings.effectiveMuezzinFor("isha"))
+        assertEquals("ahmad_al_nafees", settings.effectiveMuezzinFor("dhuhr"))
+    }
+
+    @Test
+    fun verify_heart_dhikr_catalog_and_time_windows() {
+        assertEquals(12, HeartDhikrData.items.size)
+        assertTrue(HeartDhikrData.items.all { it.title.isNotBlank() && it.text.isNotBlank() && it.source.isNotBlank() })
+
+        val filtered = HeartDhikrData.enabledItemsFromCsv("salawat,istighfar")
+        assertEquals(2, filtered.size)
+        assertEquals(listOf("salawat", "istighfar"), filtered.map { it.id })
+        assertTrue(HeartDhikrData.enabledItemsFromCsv("").isEmpty())
+
+        // Daytime window: 06:00 (360) .. 22:00 (1320)
+        assertTrue(AlarmScheduler.isInsideWindow(360, 360, 1320))
+        assertTrue(AlarmScheduler.isInsideWindow(720, 360, 1320))
+        assertTrue(AlarmScheduler.isInsideWindow(1320, 360, 1320))
+        assertFalse(AlarmScheduler.isInsideWindow(300, 360, 1320))
+        assertFalse(AlarmScheduler.isInsideWindow(1380, 360, 1320))
+
+        // Overnight window: 22:00 (1320) .. 04:00 (240)
+        assertTrue(AlarmScheduler.isInsideWindow(1350, 1320, 240))
+        assertTrue(AlarmScheduler.isInsideWindow(0, 1320, 240))
+        assertTrue(AlarmScheduler.isInsideWindow(200, 1320, 240))
+        assertFalse(AlarmScheduler.isInsideWindow(720, 1320, 240))
+    }
+
+    @Test
+    fun verify_quiet_defaults_for_heart_dhikr() {
+        val defaults = YwmiSettings()
+        assertFalse(defaults.heartDhikrSound)
+        assertFalse(defaults.heartDhikrVibrate)
+        assertFalse(defaults.heartDhikrUseOverlay)
+        assertEquals("right", defaults.heartDhikrSide)
+        assertEquals("sequential", defaults.heartDhikrOrderMode)
     }
 }
